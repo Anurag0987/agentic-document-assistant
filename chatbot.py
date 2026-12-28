@@ -3,7 +3,9 @@
 import argparse
 import os
 import sys
+from pathlib import Path
 
+from dotenv import load_dotenv
 from openai import APIError, OpenAI
 
 
@@ -43,13 +45,14 @@ def compare(client, model, question):
     for label, instructions in MODES:
         print(f"\n--- {label} ---", flush=True)
         try:
-            response = client.responses.create(
+            response = client.chat.completions.create(
                 model=model,
-                instructions=instructions,
-                input=question,
-                store=False,
+                messages=[
+                    {"role": "system", "content": instructions},
+                    {"role": "user", "content": question},
+                ],
             )
-            print(response.output_text or "[No text returned.]")
+            print(response.choices[0].message.content or "[No text returned.]")
         except APIError as error:
             # Avoid printing request details or credentials from error messages.
             print(f"Request failed ({type(error).__name__}). Check credentials, "
@@ -61,11 +64,16 @@ def main():
     parser.add_argument("--demo", action="store_true", help="compare five sample questions")
     args = parser.parse_args()
 
-    model = os.environ.get("OPENAI_MODEL", "").strip()
-    if not os.environ.get("OPENAI_API_KEY", "").strip() or not model:
-        parser.error("Set OPENAI_API_KEY and OPENAI_MODEL environment variables first.")
+    load_dotenv(Path(__file__).with_name(".env"))
+    token = os.environ.get("HF_TOKEN", "").strip()
+    model = os.environ.get("LLM_MODEL", "").strip()
+    if not token or not model:
+        parser.error("Set HF_TOKEN and LLM_MODEL in .env or your environment first.")
 
-    with OpenAI() as client:  # The SDK reads OPENAI_API_KEY from the environment.
+    with OpenAI(
+        base_url="https://router.huggingface.co/v1",
+        api_key=token,
+    ) as client:
         if args.demo:
             for question in QUESTIONS:
                 compare(client, model, question)
